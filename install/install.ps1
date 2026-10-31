@@ -138,7 +138,10 @@ if roots[0] == roots[1] or roots[0] in roots[1].parents or roots[1] in roots[0].
     raise SystemExit("Workspace and environment must be separate sibling locations")
 print(json.dumps([str(root) for root in roots]))
 '@
-$NormalizedPaths = Invoke-Checked $Python @('-c',$PathCheck,$Source,$Workspace,$Venv) | ConvertFrom-Json
+# Windows PowerShell 5.1 strips embedded quotes from native command arguments.
+$NormalizedPaths = $PathCheck | & $Python - $Source $Workspace $Venv
+if ($LASTEXITCODE -ne 0) { throw 'Private destination validation failed. Correct the reported paths and rerun.' }
+$NormalizedPaths = $NormalizedPaths | ConvertFrom-Json
 $Workspace = $NormalizedPaths[0]
 $Venv = $NormalizedPaths[1]
 $ExistingConfiguration = Join-Path $Workspace 'workspace.json'

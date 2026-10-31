@@ -288,6 +288,37 @@ else:
 
 
 class PowerShellInstallContract(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Requires native Windows PowerShell 5.1')
+    def test_windows_path_validation_preserves_quotes_and_rejects_overlap(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            source = base / 'source space'
+            (source / 'install').mkdir(parents=True)
+            # Run the actual installer through path validation, before any package operations.
+            prefix = (ROOT / 'install/install.ps1').read_text().split('$ExistingConfiguration =', 1)[0]
+            script = source / 'install/install.ps1'
+            script.write_text(prefix + '\n[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding\n'
+                              'ConvertTo-Json -Compress @($Workspace,$Venv)\n', encoding='utf-8')
+            workspace = base / "private ü O'Brien & space"
+            for root, error in ((workspace, None), (source / 'private', 'must not overlap'),
+                                (base, 'must not overlap')):
+                with self.subTest(workspace=root):
+                    result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+                                             '-File', str(script), '-Yes', '-Agent', 'codex', '-Interface', 'cli',
+                                             '-Python', sys.executable, '-Workspace', str(root)],
+                                            capture_output=True, encoding='utf-8', errors='replace',
+                                            env=dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1'))
+                    if error:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(error, result.stderr)
+                        self.assertIn('Private destination validation failed', result.stderr)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(json.loads(result.stdout.splitlines()[-1]),
+                                         [str(root), str(root) + '.venv'])
+            self.assertFalse(workspace.exists())
+            self.assertFalse(Path(str(workspace) + '.venv').exists())
+
     def test_windows_python_validation_and_alias_order(self):
         source = (ROOT / 'install/install.ps1').read_text()
         refresh = source.split('function Refresh-Path {', 1)[1].split('function Find-Python', 1)[0]

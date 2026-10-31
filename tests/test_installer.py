@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from fmj.installer import Cancelled, Handoff, Options, ORIGIN, Runner, checkout, external_environment, github_login, configure_feedback, probe, agent_status, ensure_tools, install_homebrew, install_macos_package
+from fmj.installer import Cancelled, Handoff, Options, ORIGIN, Runner, checkout, external_environment, find_python, github_login, configure_feedback, probe, agent_status, ensure_tools, install_homebrew, install_macos_package
 
 
 class InstallerTests(unittest.TestCase):
@@ -19,6 +19,32 @@ class InstallerTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name).resolve()
         self.options = Options(self.base / 'source ü;$(echo test)', self.base / 'private ü')
+
+    def test_windows_python_discovery_skips_store_aliases_and_finds_later_python(self):
+        aliases = self.base / 'Microsoft/WindowsApps'
+        real = self.base / 'Programs/Python/Python312'
+        aliases.mkdir(parents=True)
+        real.mkdir(parents=True)
+        suffix = '.exe' if os.name == 'nt' else ''
+        for folder, names in ((aliases, ('python3', 'python')), (real, ('python',))):
+            for name in names:
+                executable = folder / (name + suffix)
+                executable.touch()
+                executable.chmod(0o700)
+        runner = Mock(spec=Runner())
+        expected = str(real / ('python' + suffix))
+        runner.run.return_value = subprocess.CompletedProcess([], 0, expected + '\n')
+        for paths, result in (([aliases], None), ([aliases, real], expected)):
+            runner.reset_mock()
+            env = dict(os.environ, LOCALAPPDATA=str(self.base), PATH=os.pathsep.join(map(str, paths)))
+            with self.subTest(paths=paths), patch('fmj.installer.platform.system', return_value='Windows'), \
+                    patch('fmj.installer.external_environment', return_value=env):
+                self.assertEqual(find_python(runner), result)
+            if result is None:
+                runner.run.assert_not_called()
+            else:
+                self.assertEqual(runner.run.call_count, 1)
+                self.assertEqual(runner.run.call_args.args[0][0], expected)
 
     def test_chatgpt_desktop_is_reported_without_codex_cli(self):
         app = self.base / 'Applications' / 'ChatGPT.app'

@@ -196,8 +196,12 @@ class Runner:
 
 def find_python(runner):
     env = external_environment()
+    search_path = env['PATH']
+    if platform.system() == 'Windows':
+        aliases = Path(env.get('LOCALAPPDATA', Path.home())) / 'Microsoft/WindowsApps'
+        search_path = os.pathsep.join(p for p in search_path.split(os.pathsep) if Path(p) != aliases)
     for name in ('python3.12', 'python3', 'python'):
-        executable = shutil.which(name, path=env['PATH'])
+        executable = shutil.which(name, path=search_path)
         if executable:
             result = runner.run([executable, '-c', 'import sys,venv; print(sys.executable); sys.exit(0 if sys.version_info >= (3,11) else 1)'], check=False, timeout=15)
             if result.returncode == 0:
