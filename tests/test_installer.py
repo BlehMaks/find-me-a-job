@@ -44,7 +44,7 @@ class InstallerTests(unittest.TestCase):
                 runner.run.assert_not_called()
             else:
                 self.assertEqual(runner.run.call_count, 1)
-                self.assertEqual(runner.run.call_args.args[0][0], expected)
+                self.assertEqual(Path(runner.run.call_args.args[0][0]), Path(expected))
 
     def test_chatgpt_desktop_is_reported_without_codex_cli(self):
         app = self.base / 'Applications' / 'ChatGPT.app'
