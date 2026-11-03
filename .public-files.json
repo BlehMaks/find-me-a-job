@@ -125,6 +125,7 @@
   "tests/test_referral_feedback.py",
   "tests/test_release_payload.py",
   "tests/test_search_policy.py",
+  "tests/test_settings.py",
   "tests/test_site_artifact.py",
   "tests/test_store.py",
   "tests/test_telegram_control.py",

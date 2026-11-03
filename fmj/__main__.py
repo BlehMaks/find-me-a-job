@@ -14,7 +14,7 @@ import uuid
 
 from . import __version__, campaign, feedback, records, telegram, store, tracking
 from .documents import DocumentError
-from .workspace import create_workspace, load_workspace, atomic_write_json, read_json, workspace_path, WorkspaceError
+from .workspace import create_workspace, load_workspace, update_settings, atomic_write_json, read_json, workspace_path, WorkspaceError
 
 
 class UserInputError(ValueError):
@@ -75,6 +75,11 @@ def parser():
     init.add_argument('--agent',choices=['codex','claude'],required=True);init.add_argument('--owner',default='owner');init.add_argument('--operator')
     init.add_argument('--language',default='en');init.add_argument('--timezone',default='UTC')
     init.add_argument('--feedback',choices=['unset','enabled','disabled'],default='unset');init.add_argument('--upstream')
+    settings=commands.add_parser('settings').add_subparsers(dest='action',required=True)
+    for action in ('show','set'):
+        q=settings.add_parser(action);q.add_argument('--workspace',required=True)
+        if action=='set':
+            q.add_argument('--timezone');q.add_argument('--language');q.add_argument('--actor',default='owner')
     for name in ('doctor','run','validate'):
         q=commands.add_parser(name);q.add_argument('--workspace',required=True)
         if name=='doctor':q.add_argument('--smoke',action='store_true');q.add_argument('--json',action='store_true')
@@ -135,6 +140,9 @@ def execute(a):
         if a.feedback!='unset':feedback.consent(a.workspace,a.feedback=='enabled',a.upstream,a.operator if a.mode=='managed' else a.owner)
         return {'workspace':value,'feedback_choice':a.feedback,'next_action':'Read AGENTS.md with this external workspace; begin experience intake. Feedback requires explicitly enabled consent and a reviewed synthetic proposal.'}
     if a.command=='doctor':return doctor(a.workspace,a.smoke)
+    if a.command=='settings':
+        config=update_settings(a.workspace,a.actor,time_zone=a.timezone,locale=a.language) if a.action=='set' else load_workspace(a.workspace)
+        return {key:config[key] for key in ('id','locale','time_zone')}
     if a.command=='storage':
         if a.action=='status':return {'workspace_version':load_workspace(a.workspace)['schema_version'],'database':'career.sqlite3','migration_required':load_workspace(a.workspace)['schema_version']==1}
         if a.action=='migrate':return store.migrate(a.workspace,a.apply)

@@ -131,3 +131,4 @@ include scripts/macos_dmg.py
 include install/macos-guide.html
 include tests/test_utf8.py
 include tests/test_document_layout.py
+include tests/test_settings.py

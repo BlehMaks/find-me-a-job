@@ -146,6 +146,10 @@ def transaction(root, allow_migration=False):
         db.close()
 
 
+def transaction_active(root):
+    return str(Path(root).expanduser().resolve()) in getattr(_local, "connections", {})
+
+
 def connection(root):
     try:
         return _local.connections[str(Path(root).resolve())]

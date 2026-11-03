@@ -8,6 +8,23 @@ Use `fmj record --workspace PRIVATE --kind campaign-policy --input policy.json -
 
 After actually testing the selected browser/profile, save private evidence and run `fmj capability --workspace PRIVATE --name browser --evidence PRIVATE/runtime/browser-check.md --adapter ADAPTER`. Test upload and mailbox access separately. Capability evidence hashes detect subsequent changes. They attest the agent's observation; this command does not open a browser.
 
+Inspect workspace defaults with `fmj settings show --workspace PRIVATE`. To change
+them without reinitializing the workspace:
+
+```sh
+fmj settings set --workspace PRIVATE --timezone Europe/Berlin --language en --actor OWNER
+```
+
+Use the configured owner in self-hosted mode or operator in managed mode. Supply
+either setting or both. Timezones use IANA names. Changes are recorded in the
+private audit history and apply to future scheduling; existing events, submission
+times and absolute deadlines retain their original values. Re-running setup
+preserves existing settings rather than replacing them.
+
+An interrupted settings change retains its requested before/after values in the
+audit log. Inspect `settings show`, then repeat `settings set` to finish or retry;
+an uncompleted request alone does not prove that the setting changed.
+
 ## Prepare and observe once
 
 `campaign prepare --input intent.json` accepts `opportunity`, `policy_id`, optional document `bundle`, selected `answers`, exact `recipient`, `action`, `attachments`, `form_values` and `purpose`. Actions are `apply`, `send_message`, `connect`, `follow_up`, `submit_proposal`. Complex proposals need substantive human approval. Deduplicate by canonical employer/requisition and contact identity.

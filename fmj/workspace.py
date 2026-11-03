@@ -113,6 +113,49 @@ def load_workspace(path):
     return config
 
 
+def update_settings(path, actor="owner", time_zone=None, locale=None):
+    """Change future workspace defaults without rewriting recorded history."""
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    from . import store
+    from .campaign import require_action_authority
+    from .records import append_event
+    if time_zone is None and locale is None:
+        raise WorkspaceError("Choose --timezone or --language to change")
+    if time_zone is not None:
+        try:
+            ZoneInfo(time_zone)
+        except (ZoneInfoNotFoundError, ValueError, TypeError):
+            raise WorkspaceError("Timezone must be a valid IANA zone, such as Europe/Berlin") from None
+    if locale is not None and (not isinstance(locale, str) or not locale.strip()
+                               or any(ord(char) < 32 for char in locale)):
+        raise WorkspaceError("Language must be nonempty text without control characters")
+    if store.transaction_active(path):
+        raise WorkspaceError("Settings changes require a standalone command outside a storage transaction")
+    with locked_workspace(path, transactional=False):
+        require_action_authority(path, actor, "manage_resources")
+        with store.transaction(path):
+            original = load_workspace(path)
+            updated = {**original, **({"time_zone": time_zone} if time_zone is not None else {}),
+                       **({"locale": locale.strip()} if locale is not None else {})}
+            changes = {key: {"before": original[key], "after": updated[key]}
+                       for key in ("time_zone", "locale") if original[key] != updated[key]}
+            latest = store.payloads(path, "events", " WHERE type IN ('workspace_settings_change_requested',"
+                                    "'workspace_settings_changed','workspace_settings_change_not_applied') ORDER BY sequence DESC LIMIT 1")
+            if latest and latest[0]["type"] == "workspace_settings_change_requested":
+                pending = latest[0]
+                applied = all(original[key] == change["after"] for key, change in pending["data"]["changes"].items())
+                append_event(path, "workspace_settings_changed" if applied else "workspace_settings_change_not_applied",
+                             actor=actor, data={"request_id": pending["id"], "changes": pending["data"]["changes"]})
+            if not changes:
+                return updated
+            request = append_event(path, "workspace_settings_change_requested", actor=actor, data={"changes": changes})
+        # Commit the request before replacing JSON so even a crash leaves an audit trail.
+        atomic_write_json(workspace_path(path, "workspace.json"), updated)
+        append_event(path, "workspace_settings_changed", actor=actor,
+                     data={"request_id": request["id"], "changes": changes})
+        return updated
+
+
 _local = threading.local()
 
 
