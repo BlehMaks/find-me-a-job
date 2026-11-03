@@ -163,3 +163,4 @@
 !/scripts/macos_dmg.py
 !/install/macos-guide.html
 !/tests/test_utf8.py
+!/tests/test_document_layout.py

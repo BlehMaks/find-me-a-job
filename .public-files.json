@@ -109,6 +109,7 @@
   "tests/test_cli.py",
   "tests/test_document_acceptance.py",
   "tests/test_document_gates.py",
+  "tests/test_document_layout.py",
   "tests/test_document_provenance.py",
   "tests/test_feedback.py",
   "tests/test_install_contract.py",

@@ -250,7 +250,7 @@ def _entry(entry, active):
     if entry.get("start") or entry.get("end"):
         dates = " - ".join(str(entry[k]) for k in ("start", "end") if entry.get(k))
         heading += " | " + dates
-    lines = [r"\noindent\textbf{" + escape_tex(heading) + r"}\par"] if heading else []
+    lines = [r"\entryheading{" + escape_tex(heading) + "}"] if heading else []
     if entry.get("description"):
         lines.append(_rich(entry["description"]) + r"\par")
     for link in _entry_links(entry):
@@ -314,7 +314,7 @@ def _body(content, profile, active):
             out.append(_rich(value) + r"\par")
         elif section == "skills":
             for skill in value:
-                phrase = escape_tex(skill["label"]) + ": "
+                phrase = r"\textbf{" + escape_tex(skill["label"]) + ":} "
                 items = "; ".join(escape_tex(item) for item in skill["items"])
                 out.append(r"\noindent " + phrase + (r"\textbf{" + items + "}" if skill.get("spoken_languages") else items) + r"\par")
         else:

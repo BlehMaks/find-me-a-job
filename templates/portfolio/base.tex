@@ -8,6 +8,8 @@
 \setlength{\parskip}{3pt}
 \makeatletter
 \renewcommand\section{\@startsection{section}{1}{0pt}{8pt}{3pt}{\large\bfseries}}
+% Keep entry titles together and with their opening paragraph or list item.
+\newcommand{\entryheading}[1]{\par{\interlinepenalty\@M\noindent\textbf{#1}\par}\nobreak\@afterheading}
 \makeatother
 \raggedright
 \begin{document}
