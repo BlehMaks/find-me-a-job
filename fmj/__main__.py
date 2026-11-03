@@ -107,10 +107,10 @@ def parser():
         if action=='review':
             q.add_argument('--reviewer',required=True);q.add_argument('--findings',required=True);q.add_argument('--pages',nargs='+',required=True);q.add_argument('--independent',action='store_true')
     cs=commands.add_parser('campaign').add_subparsers(dest='action',required=True)
-    for action in ('status','show','observe','pause','resume','recover','screen','prepare','refresh','begin','complete','reconcile','receipt','grant','bind-client'):
+    for action in ('status','show','observe','pause','resume','recover','screen','prepare','refresh','begin','complete','reconcile','receipt','record-submission','grant','bind-client'):
         q=cs.add_parser(action);q.add_argument('--workspace',required=True);q.add_argument('--actor',default='owner')
-        if action in ('observe','screen','prepare','refresh','begin','complete','reconcile','receipt','grant','bind-client'):q.add_argument('--input',required=True)
-        if action in ('show','observe','refresh','begin','complete','reconcile','receipt'):q.add_argument('--operation',required=True)
+        if action in ('observe','screen','prepare','refresh','begin','complete','reconcile','receipt','record-submission','grant','bind-client'):q.add_argument('--input',required=True)
+        if action in ('show','observe','refresh','begin','complete','reconcile','receipt','record-submission'):q.add_argument('--operation',required=True)
         if action=='pause':q.add_argument('--reason',default='Requested pause')
     tg=commands.add_parser('telegram').add_subparsers(dest='action',required=True)
     for action in ('listen','ask','inbox'):
@@ -227,6 +227,7 @@ def execute(a):
         if a.action=='complete':return campaign.complete_dispatch(root,a.operation,**data)
         if a.action=='reconcile':return campaign.reconcile_operation(root,a.operation,actor=a.actor,**data)
         if a.action=='receipt':return campaign.match_receipt(root,a.operation,data,actor=a.actor)
+        if a.action=='record-submission':return campaign.record_manual_submission(root,a.operation,actor=a.actor,**data)
     if a.command=='telegram':
         if a.action=='ask':return telegram.ask(a.workspace,_json(a.input),a.operator)
         if a.action=='inbox':return telegram.inbox(a.workspace,a.operator,a.request,a.status,_json(a.evidence) if a.evidence else None)

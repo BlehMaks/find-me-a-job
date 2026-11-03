@@ -165,3 +165,4 @@
 !/tests/test_utf8.py
 !/tests/test_document_layout.py
 !/tests/test_settings.py
+!/tests/test_manual_submission.py

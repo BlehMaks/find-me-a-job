@@ -547,6 +547,48 @@ def reconcile_operation(root, operation_id, outcome, evidence, actor="owner"):
             return deepcopy(operation)
 
 
+def record_manual_submission(root, operation_id, submitted_at, confirmed_by, evidence, actor="owner"):
+    """Record the candidate's submission without inventing an agent send or receipt."""
+    try:
+        submitted = datetime.fromisoformat(submitted_at)
+    except (TypeError, ValueError):
+        raise CampaignBlocked("Submission time must be an ISO timestamp including timezone") from None
+    if submitted.tzinfo is None or submitted > datetime.now(timezone.utc):
+        raise CampaignBlocked("Submission time must include timezone and cannot be in the future")
+    if not isinstance(evidence, (str, dict)) or not evidence or isinstance(evidence, str) and not evidence.strip():
+        raise CampaignBlocked("Manual submission requires the candidate's confirmation evidence")
+    _no_secrets(evidence)
+    with locked_workspace(root, "runtime/.dispatch.lock"):
+        with locked_workspace(root):
+            config = load_workspace(root)
+            require_action_authority(root, actor, "manage_resources")
+            if confirmed_by != config["owner"]:
+                raise CampaignBlocked("Submission must be confirmed by the workspace's candidate")
+            operation = load_operation(root, operation_id)
+            if not operation.get("application_id"):
+                raise CampaignBlocked("Manual submission recording requires an application operation")
+            if operation["stage"] == "submission_observed":
+                if (operation.get("submission_basis") == "human_confirmation"
+                        and datetime.fromisoformat(operation["observed_submission_at"]) != submitted):
+                    raise CampaignBlocked("Submission is already recorded with a different time")
+                return deepcopy(operation)
+            if operation["stage"] not in {"ready", "not_sent"}:
+                raise CampaignBlocked("Resolve in-flight or uncertain delivery before recording a manual submission")
+            historical = submitted < datetime.fromisoformat(operation["created_at"])
+            if historical:
+                store.connection(root).execute("UPDATE applications SET historical=1 WHERE id=?", (operation["application_id"],))
+            operation.update(stage="submission_observed", observed_submission_at=submitted_at,
+                             submission_recorded_at=now(), submitted_by=confirmed_by,
+                             delivery_evidence=deepcopy(evidence), submission_basis="human_confirmation",
+                             submitted_snapshot="unverified_from_human_confirmation",
+                             observation_origin="recovered_history" if historical else "human_submission")
+            tracking.save_operation(root, operation, historical=historical)
+            append_event(root, "manual_submission_recorded", actor=actor, operation_id=operation_id,
+                         evidence=evidence, occurred_at=submitted_at,
+                         data={"confirmed_by":confirmed_by, "historical":historical})
+            return deepcopy(operation)
+
+
 def match_receipt(root, operation_id, receipt, actor="owner"):
     with locked_workspace(root, "runtime/.dispatch.lock"):
         return _match_receipt(root, operation_id, receipt, actor)

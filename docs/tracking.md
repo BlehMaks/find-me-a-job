@@ -43,6 +43,9 @@ evidence. `campaign observe` accepts lifecycle and evidence, optional occurred_a
 due_at/deadline_source and owner. Runtime fills observation time and creates
 the associated next action. Completion, employer receipt and evaluation of an
 assessment are separate. Missing mail or an expired link cannot undo completion.
+For candidate-submitted applications, use `campaign record-submission` for the
+candidate's confirmation or `campaign receipt` for an exact employer acknowledgement.
+See the [manual submission examples](operations.md#when-the-candidate-submits-an-application).
 Use a stable `assessment_id` when a process has multiple tests/rounds; completing
 one test must not hide a different newly assigned assessment.
 

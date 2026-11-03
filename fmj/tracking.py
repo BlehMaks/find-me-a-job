@@ -141,13 +141,13 @@ def save_operation(root, operation, historical=False):
     if app_id and operation["stage"] == "submission_observed" and not operation.get("route_snapshot"):
         wait = db.execute("SELECT payload FROM referral_waits WHERE opportunity_id=?", (operation["opportunity_id"],)).fetchone()
         referral_state = json.loads(wait[0]) if wait else None
-        operation["route_snapshot"] = {"route":"unknown" if operation.get("submission_basis") == "matched_receipt" else "referral" if referral_state and referral_state["status"] == "selected" else "direct",
+        operation["route_snapshot"] = {"route":"unknown" if operation.get("submission_basis") in {"matched_receipt", "human_confirmation"} else "referral" if referral_state and referral_state["status"] == "selected" else "direct",
                                        "referral":referral_state}
     db.execute("INSERT INTO operations VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET stage=excluded.stage,payload=excluded.payload",
         (operation["id"], operation["identity"], operation.get("opportunity_id", operation["intent"]["opportunity_id"]),
          app_id, operation.get("revision", 1), operation["intent"]["action"], operation["stage"],
          operation["created_at"], store.encode(operation)))
-    if operation.get("dispatch_started_at"):
+    if operation.get("dispatch_started_at") and operation.get("submission_basis") != "human_confirmation":
         attempt_id = _digest([operation["id"], operation["dispatch_started_at"]])
         elapsed=None
         if operation.get('dispatch_ended_at'):

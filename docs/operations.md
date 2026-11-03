@@ -41,6 +41,64 @@ Call `campaign begin --operation ID --input actual-form.json --actor AGENT`. On 
 
 The ticket is consumed once, including an uncertain outcome. A new `begin` cannot overlap an in-flight/unknown operation. After a crash use `campaign recover`, inspect browser/mail evidence and `campaign reconcile`; never resend first. Missing matching email acknowledgement is distinct from observed delivery. `campaign receipt` records a matched acknowledgement.
 
+## When the candidate submits an application
+
+Keep a prepared operation for the exact vacancy, using `campaign prepare` as
+usual. A human can upload the reviewed files and submit the form when the selected
+browser integration cannot perform those steps. Do not call `campaign begin` or
+`complete` to manufacture an agent send for that handoff.
+
+If the candidate confirms submission before an employer acknowledgement arrives,
+save private JSON such as:
+
+```json
+{
+  "submitted_at": "2026-11-03T14:30:00+01:00",
+  "confirmed_by": "owner",
+  "evidence": "Candidate confirmed submitting this vacancy through the employer portal."
+}
+```
+
+Replace the time with the actual submission time, including its UTC offset, and
+`confirmed_by` with the configured candidate/owner identity. Reference the actual
+confirmation or private evidence; never invent it. Record it as the configured
+owner in self-hosted mode or operator in managed mode:
+
+```sh
+fmj campaign record-submission --workspace PRIVATE --operation ID --input manual.json --actor OWNER
+```
+
+This records the submission once, without adding an agent attempt or claiming an
+employer acknowledgement. Submitted attachments and route remain unverified;
+the prepared attachment list is not proof of what the person uploaded. Previous
+failed agent attempts retain their outcomes. An actual submission before the
+operation was prepared is imported history, not a new campaign send. In-flight
+or uncertain delivery must be resolved before using this command.
+
+When an exact employer acknowledgement is available, use `campaign receipt`
+directly, even if no agent dispatched anything, or attach it later to the manual
+record. Example private receipt JSON:
+
+```json
+{
+  "employer": "Synthetic Laboratory",
+  "url": "https://example.invalid/jobs/one",
+  "message_id": "synthetic-acknowledgement-001",
+  "submitted_at": "2026-11-03T14:30:00+01:00",
+  "evidence": "Private reference to the exact employer acknowledgement."
+}
+```
+
+```sh
+fmj campaign receipt --workspace PRIVATE --operation ID --input receipt.json --actor OWNER
+```
+
+Use the real employer, requisition ID or canonical vacancy URL and stable
+message/receipt identifier. Preserve the actual submission time when known;
+do not substitute the import time. Without a known time, receipt-only recovery
+is historical. General company mail is not an application acknowledgement.
+Repeated confirmations or receipts never create a second application.
+
 ## Pauses and handoffs
 
 Every actor owns its pause. Client resume cannot clear an operator pause. Unknown deliveries and concrete credential/agreement/answer blockers remain. Save the canonical URL, completed steps, attachments and exact missing action before closing a blocked form. Close inactive task-created tabs and preserve user tabs.
