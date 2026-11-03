@@ -51,7 +51,7 @@ def _token(root, binding):
     path = workspace_path(root, "secrets", ref)
     if not path.is_file() or os.name != "nt" and path.stat().st_mode & 0o077:
         raise TelegramError("Bot credential file must be private and owner-only")
-    return path.read_text().strip()
+    return path.read_text(encoding="utf-8").strip()
 
 
 def _operator_notice(root, message, transport):

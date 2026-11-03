@@ -128,5 +128,6 @@
   "tests/test_store.py",
   "tests/test_telegram_control.py",
   "tests/test_template_selection.py",
+  "tests/test_utf8.py",
   "tests/test_workspace.py"
 ]

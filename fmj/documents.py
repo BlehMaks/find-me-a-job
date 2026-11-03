@@ -19,6 +19,10 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 
 
+class DocumentError(ValueError):
+    """A document validation failure safe to show without private input values."""
+
+
 def template_root():
     source = ROOT / "templates"
     installed = Path(sysconfig.get_path("data")) / "share" / "find-me-a-job" / "templates"
@@ -61,39 +65,39 @@ def _external_output(output_dir):
     # Follow links before comparison; runtime outputs must never enter the checkout.
     resolved = path.resolve()
     if resolved == ROOT or ROOT in resolved.parents or resolved in ROOT.parents:
-        raise ValueError("Document output must be outside and not contain the product checkout")
+        raise DocumentError("Document output must be outside and not contain the product checkout")
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     return resolved
 
 
 def select_templates(family):
     if family not in FAMILIES:
-        raise ValueError("Unknown template family")
+        raise DocumentError("Unknown template family")
     return [{"family": family, "variant": variant, "sections": sections[:], "paper": "a4", "max_pages": None}
             for variant, sections in FAMILIES[family].items()]
 
 
 def validate_profile(profile):
     if set(profile) - {"family", "variant", "sections", "paper", "max_pages", "approved_by", "approved_at"}:
-        raise ValueError("Unsupported document profile constraint")
+        raise DocumentError("Unsupported document profile constraint")
     options = select_templates(profile.get("family"))
     match = next((option for option in options if option["variant"] == profile.get("variant")), None)
     if not match:
-        raise ValueError("Unknown structural variant")
+        raise DocumentError("Unknown structural variant")
     sections = profile.get("sections", match["sections"])
     if not isinstance(sections, list) or len(set(sections)) != len(sections) or any(s not in SECTIONS for s in sections):
-        raise ValueError("Sections must be unique supported section identifiers")
+        raise DocumentError("Sections must be unique supported section identifiers")
     if profile.get("paper", "a4") not in {"a4", "letter"}:
-        raise ValueError("Paper must be a4 or letter")
+        raise DocumentError("Paper must be a4 or letter")
     limit = profile.get("max_pages")
     if limit is not None and (type(limit) is not int or limit < 1):
-        raise ValueError("max_pages must be a positive integer or null")
+        raise DocumentError("max_pages must be a positive integer or null")
     return {**match, **profile, "sections": sections}
 
 
 def escape_tex(text):
     if not isinstance(text, str):
-        raise ValueError("Visible content must be text")
+        raise DocumentError("Visible content must be text")
     mapping = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_", "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"}
     return "".join(mapping.get(char, char) for char in text)
 
@@ -102,14 +106,14 @@ def _rich(value):
     if isinstance(value, str):
         return escape_tex(value)
     if not isinstance(value, dict) or set(value) - {"text", "emphasis"} or not isinstance(value.get("text"), str):
-        raise ValueError("Bullet must be text or {text, emphasis}")
+        raise DocumentError("Bullet must be text or {text, emphasis}")
     text = value["text"]
     phrases = value.get("emphasis", [])
     if not isinstance(phrases, list) or any(not isinstance(p, str) or not p or text.count(p) != 1 for p in phrases):
-        raise ValueError("Emphasis phrases must occur exactly once")
+        raise DocumentError("Emphasis phrases must occur exactly once")
     ranges = sorted((text.index(p), text.index(p) + len(p)) for p in phrases)
     if any(right > following for (_, right), (following, _) in zip(ranges, ranges[1:])):
-        raise ValueError("Emphasis phrases overlap")
+        raise DocumentError("Emphasis phrases overlap")
     result, pos = [], 0
     for start, end in ranges:
         result.extend([escape_tex(text[pos:start]), r"\textbf{" + escape_tex(text[start:end]) + "}"])
@@ -126,56 +130,56 @@ def _date_key(value):
     if value in {"Present", "Current"}:
         return (9999, 12)
     if not isinstance(value, str) or not re.fullmatch(r"\d{4}(?:-(?:0[1-9]|1[0-2]))?", value):
-        raise ValueError("Dates must be YYYY, YYYY-MM, Present or Current")
+        raise DocumentError("Dates must be YYYY, YYYY-MM, Present or Current")
     year, *month = value.split("-")
     return int(year), int(month[0]) if month else 0
 
 
 def validate_content(content):
     if not isinstance(content, dict) or not isinstance(content.get("name"), str) or not content["name"].strip():
-        raise ValueError("A nonempty display name is required")
+        raise DocumentError("A nonempty display name is required")
     if set(content) - (SECTIONS | {"name", "contact", "section_labels", "dependencies"}):
-        raise ValueError("Unsupported visible content field; declare a supported section")
+        raise DocumentError("Unsupported visible content field; declare a supported section")
     if set(content.get("section_labels", {})) - SECTIONS:
-        raise ValueError("Unknown section label")
+        raise DocumentError("Unknown section label")
     for skill in content.get("skills", []):
         if set(skill) - {"label", "items", "spoken_languages"}:
-            raise ValueError("Unsupported visible skill field")
+            raise DocumentError("Unsupported visible skill field")
     for section in SECTIONS - {"summary", "skills"}:
         if not isinstance(content.get(section, []), list):
-            raise ValueError("Entry sections must be lists")
+            raise DocumentError("Entry sections must be lists")
         for entry in content.get(section, []):
             if not isinstance(entry, dict) or set(entry) - {"title", "organization", "start", "end", "description", "bullets", "url", "links"}:
-                raise ValueError("Unsupported visible entry field")
+                raise DocumentError("Unsupported visible entry field")
             for link in _entry_links(entry):
                 if set(link) - {"label", "url"} or not isinstance(link.get("label"), str):
-                    raise ValueError("Proof links require label and URL")
+                    raise DocumentError("Proof links require label and URL")
                 _url(link["url"])
     forbidden = []
     for key, value in _strings(content):
         if any(ord(c) < 32 and c not in "\n\t" for c in value):
-            raise ValueError(f"Control character in {key}")
+            raise DocumentError("Control character in document content")
         if any(c in value for c in CARRIERS):
             forbidden.append(key)
     if forbidden:
-        raise ValueError("Invisible carrier inspection requires explicit cleanup before rendering: " + ", ".join(forbidden))
+        raise DocumentError("Invisible carrier inspection requires explicit cleanup before rendering")
     previous = None
     for entry in content.get("experience", []):
         if len(entry.get("bullets", [])) < 2:
-            raise ValueError("Each substantive experience needs at least two supported bullets")
+            raise DocumentError("Each substantive experience needs at least two supported bullets")
         start, end = _date_key(entry["start"]), _date_key(entry["end"])
         if start > end:
-            raise ValueError("Experience starts after it ends")
+            raise DocumentError("Experience starts after it ends")
         current = (end, start)
         if previous is not None and current > previous:
-            raise ValueError("Experience must be ordered by descending recency")
+            raise DocumentError("Experience must be ordered by descending recency")
         previous = current
     for entry in content.get("education", []):
         if "start" in entry and "end" in entry and _date_key(entry["start"]) > _date_key(entry["end"]):
-            raise ValueError("Education starts after it ends")
+            raise DocumentError("Education starts after it ends")
     for contact in content.get("contact", []):
         if not isinstance(contact, dict) or set(contact) - {"text", "url"} or not isinstance(contact.get("text"), str):
-            raise ValueError("Contacts require display text")
+            raise DocumentError("Contacts require display text")
         if contact.get("url"):
             _url(contact["url"])
     return True
@@ -207,7 +211,7 @@ def clean_unicode(content, codepoints):
     """Only explicitly selected carriers; language-sensitive joiners are preserved."""
     allowed = {f"U+{ord(c):04X}": c for c in CARRIERS}
     if any(codepoint not in allowed for codepoint in codepoints):
-        raise ValueError("Requested removal is not a context-independent carrier")
+        raise DocumentError("Requested removal is not a context-independent carrier")
     chars = {allowed[point] for point in codepoints}
     def clean(value):
         if isinstance(value, str):
@@ -222,12 +226,12 @@ def clean_unicode(content, codepoints):
 
 def _url(value):
     if not isinstance(value, str) or any(c in value for c in "{}\\\r\n\t "):
-        raise ValueError("Unsafe contact URL")
+        raise DocumentError("Unsafe contact URL")
     parts = urlsplit(value)
     if parts.username or parts.password:
-        raise ValueError("Proof links must not include credentials")
+        raise DocumentError("Proof links must not include credentials")
     if parts.scheme not in {"https", "http", "mailto"} or (parts.scheme != "mailto" and not parts.netloc):
-        raise ValueError("Contact URL must be http(s) or mailto")
+        raise DocumentError("Contact URL must be http(s) or mailto")
     return value.replace("%", r"\%").replace("#", r"\#")
 
 
@@ -323,7 +327,7 @@ def render_sources(content, profile, output_dir):
     profile = validate_profile(profile)
     output = _external_output(output_dir)
     if any(output.iterdir()):
-        raise ValueError("Choose an empty bundle directory; existing artifacts are not overwritten")
+        raise DocumentError("Choose an empty bundle directory; existing artifacts are not overwritten")
     template = (template_root() / profile["family"] / "base.tex").read_text(encoding="utf-8")
     files = {}
     for mode in ("standard", "inactive"):
@@ -413,7 +417,7 @@ def inspect_pdf(path, inactive=False):
 
 
 def _run(command, cwd):
-    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=120)
+    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     if result.returncode:
         raise RuntimeError("Document tool failed: " + command[0] + "\n" + result.stdout[-3000:] + result.stderr[-1000:])
     return result
@@ -441,9 +445,9 @@ def build_bundle(content, profile, output_dir, workspace=None):
     for mode in sources:
         for _ in range(2):
             _run([engine, "-no-shell-escape", "-interaction=batchmode", "-halt-on-error", mode + ".tex"], output)
-        log = (output / (mode + ".log")).read_text(errors="replace")
+        log = (output / (mode + ".log")).read_text(encoding="utf-8", errors="replace")
         if re.search(r"Overfull \\[hv]box|Missing character", log):
-            raise ValueError("Build contains overflow or missing glyphs: " + mode)
+            raise DocumentError("Build contains overflow or missing glyphs: " + mode)
         report = inspect_pdf(output / (mode + ".pdf"), mode == "inactive")
         (output / (mode + ".txt")).write_text(report["text"], encoding="utf-8")
         _run([renderer, "-scale-to", "1400", "-png", mode + ".pdf", mode], output)
@@ -464,9 +468,9 @@ def build_bundle(content, profile, output_dir, workspace=None):
 
 def verify_bundle(bundle_dir):
     output = Path(bundle_dir).resolve()
-    manifest = json.loads((output / "manifest.json").read_text())
-    content = json.loads((output / "canonical.json").read_text())
-    profile = json.loads((output / "template-profile.json").read_text())
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    content = json.loads((output / "canonical.json").read_text(encoding="utf-8"))
+    profile = json.loads((output / "template-profile.json").read_text(encoding="utf-8"))
     issues = []
     if _artifact_hashes(output) != manifest["artifact_hashes"]:
         issues.append("artifact hashes changed")
@@ -500,7 +504,7 @@ def verify_bundle(bundle_dir):
         issues.append("standard links differ from canonical contacts")
     if reports["inactive"]["links"]:
         issues.append("inactive PDF has links")
-    inactive = (output / "inactive.tex").read_text()
+    inactive = (output / "inactive.tex").read_text(encoding="utf-8")
     if re.search(r"\\(?:usepackage(?:\[[^]]*\])?\{hyperref\}|href|url|includegraphics|pdfannot|pdfstartlink)", inactive):
         issues.append("inactive source includes forbidden active content")
     unicode_findings = inspect_unicode(content)
@@ -509,7 +513,7 @@ def verify_bundle(bundle_dir):
     review_status = "pending_independent_review"
     review_path = output / "reviews.json"
     if review_path.exists():
-        review = json.loads(review_path.read_text())
+        review = json.loads(review_path.read_text(encoding="utf-8"))
         required_pages = {f"{mode}:{page}" for mode, result in reports.items() for page in range(1, result["pages"] + 1)}
         valid_review = (review.get("independent_assertion") is True and bool(review.get("reviewer"))
                         and review.get("reviewer") != "fmj.documents"
@@ -537,15 +541,15 @@ def record_review(bundle_dir, reviewer, findings, pages, *, independent=False, r
     output = Path(bundle_dir).resolve()
     report = verify_bundle(output)
     if report["mechanical_status"] != "passed":
-        raise ValueError("Mechanical gates must pass before independent review")
+        raise DocumentError("Mechanical gates must pass before independent review")
     required = {f"{mode}:{page}" for mode, count in report["pages"].items() for page in range(1, count + 1)}
     if not reviewer or reviewer == "fmj.documents" or not independent or set(pages) != required:
-        raise ValueError("Independent named reviewer must inspect every page in both versions")
+        raise DocumentError("Independent named reviewer must inspect every page in both versions")
     dimensions = set(reviewed_dimensions or [])
     if dimensions != {"factual", "vacancy_fit", "visual"}:
-        raise ValueError("Reviewer must explicitly assess factual, vacancy_fit and visual dimensions")
+        raise DocumentError("Reviewer must explicitly assess factual, vacancy_fit and visual dimensions")
     if any(f.get("severity") not in {"material", "optional"} or not f.get("description") for f in findings):
-        raise ValueError("Review findings require severity and description")
+        raise DocumentError("Review findings require severity and description")
     record = {"reviewer": reviewer, "independent_assertion": True, "dimensions": sorted(dimensions),
               "pages": sorted(pages), "findings": findings, "artifact_hashes": report["artifact_hashes"]}
     _write(output / "reviews.json", record)
@@ -557,7 +561,7 @@ def finalize_bundle(bundle_dir, workspace=None):
     output = Path(bundle_dir).resolve()
     report = verify_bundle(output)
     ready = report["mechanical_status"] == "passed" and report["editorial_visual_status"] == "passed"
-    manifest = json.loads((output/"manifest.json").read_text())
+    manifest = json.loads((output/"manifest.json").read_text(encoding="utf-8"))
     if manifest.get("workspace_id"):
         from .workspace import load_workspace
         if workspace is None or load_workspace(workspace)["id"] != manifest["workspace_id"]:
@@ -565,8 +569,8 @@ def finalize_bundle(bundle_dir, workspace=None):
             report["issues"].append("Select the bound workspace to verify current document evidence")
     if workspace is not None:
         try:
-            verify_dependencies(workspace, json.loads((output/"canonical.json").read_text()),
-                                json.loads((output/"template-profile.json").read_text()))
+            verify_dependencies(workspace, json.loads((output/"canonical.json").read_text(encoding="utf-8")),
+                                json.loads((output/"template-profile.json").read_text(encoding="utf-8")))
         except ValueError:
             ready = False
             report["issues"].append("Document evidence is missing or stale; rebuild from current confirmed facts")
@@ -620,21 +624,21 @@ def _dependency(root, declaration, value):
     if dep.get("claim_id"):
         claim = load_record(root, "claim", dep["claim_id"])
         if dep.get("claim_version") != claim["version"]:
-            raise ValueError("Document claim version is stale")
+            raise DocumentError("Document claim version is stale")
         validate_claim(root, claim)
         facts = [{"id":key, "version":version} for key,version in claim["fact_versions"].items()]
     elif dep.get("fact_id"):
         fact = load_record(root, "fact", dep["fact_id"])
         superseded = {item.get("supersedes") for item in list_records(root, "fact")}
         if fact["id"] in superseded or fact["status"] not in {"candidate_confirmed", "document_supported"} or dep.get("fact_version") != fact["version"]:
-            raise ValueError("Document fact is stale or unsupported")
+            raise DocumentError("Document fact is stale or unsupported")
         facts = [{"id":fact["id"], "version":fact["version"]}]
     else:
-        raise ValueError("Each visible factual unit needs a claim or direct fact reference")
+        raise DocumentError("Each visible factual unit needs a claim or direct fact reference")
     if "facts" in dep and dep["facts"] != facts:
-        raise ValueError("Document supporting fact versions changed")
+        raise DocumentError("Document supporting fact versions changed")
     if dep.get("value_hash", _digest(value)) != _digest(value):
-        raise ValueError("Document wording changed after its evidence selection")
+        raise DocumentError("Document wording changed after its evidence selection")
     return {**dep, "facts":facts, "value_hash":_digest(value)}
 
 
@@ -646,7 +650,7 @@ def bind_dependencies(root, content, profile):
     supplied = result.get("dependencies", [])
     declarations = {dep["pointer"]:dep for dep in supplied}
     if len(declarations) != len(supplied) or set(declarations) - fields.keys():
-        raise ValueError("Dependency pointers must identify unique visible factual units")
+        raise DocumentError("Dependency pointers must identify unique visible factual units")
     facts, claims = list_records(root, "fact"), list_records(root, "claim")
     dependencies = []
     for pointer, value in fields.items():
@@ -655,7 +659,7 @@ def bind_dependencies(root, content, profile):
             candidates = [{"claim_id":c["id"], "claim_version":c["version"]} for c in claims if c.get("safe_wording") == value and c.get("status") == "approved"]
             candidates += [{"fact_id":f["id"], "fact_version":f["version"]} for f in facts if f.get("value") == value and f.get("status") in {"candidate_confirmed", "document_supported"}]
             if not candidates:
-                raise ValueError("Missing factual provenance at " + pointer)
+                raise DocumentError("Missing factual provenance for a visible document field")
             declaration = {"pointer":pointer, **candidates[0]}
         dependencies.append(_dependency(root, declaration, value))
     result["dependencies"] = dependencies
@@ -666,10 +670,10 @@ def verify_dependencies(root, content, profile):
     fields = factual_fields(content, profile)
     deps = content.get("dependencies", [])
     if len(deps) != len(fields) or {dep["pointer"] for dep in deps} != set(fields):
-        raise ValueError("Production document requires complete field-level provenance")
+        raise DocumentError("Production document requires complete field-level provenance")
     for dep in deps:
         if "value_hash" not in dep or "facts" not in dep:
-            raise ValueError("Document dependencies were not frozen during preparation")
+            raise DocumentError("Document dependencies were not frozen during preparation")
         _dependency(root, dep, fields[dep["pointer"]])
     return True
 
@@ -679,12 +683,12 @@ def register_document(root, directory):
     from .records import _digest
     from .workspace import contained_path, load_workspace, locked_workspace
     directory = contained_path(root, directory)
-    content = json.loads((directory/"canonical.json").read_text())
-    profile = json.loads((directory/"template-profile.json").read_text())
+    content = json.loads((directory/"canonical.json").read_text(encoding="utf-8"))
+    profile = json.loads((directory/"template-profile.json").read_text(encoding="utf-8"))
     verify_dependencies(root, content, profile)
-    manifest = json.loads((directory/"manifest.json").read_text())
+    manifest = json.loads((directory/"manifest.json").read_text(encoding="utf-8"))
     if manifest.get("workspace_id") != load_workspace(root)["id"]:
-        raise ValueError("Document manifest is not bound to this workspace")
+        raise DocumentError("Document manifest is not bound to this workspace")
     value = {"id":_digest(str(directory)), "directory":str(directory), "workspace_id":load_workspace(root)["id"],
              "profile":profile, "dependencies":content["dependencies"], "artifact_hashes":manifest["artifact_hashes"]}
     with locked_workspace(root):
@@ -696,7 +700,7 @@ def review_pack(bundle_dir):
     output = Path(bundle_dir).resolve()
     report = verify_bundle(output)
     value = {"bundle":str(output), "artifact_hashes":report["artifact_hashes"],
-        "canonical":json.loads((output/"canonical.json").read_text()),
+        "canonical":json.loads((output/"canonical.json").read_text(encoding="utf-8")),
         "pages":[{"id":f"{mode}:{page}", "render":str(output/f"{mode}-{page}.png")} for mode,count in report["pages"].items() for page in range(1,count+1)],
         "dimensions":["factual", "vacancy_fit", "visual"], "status":"awaiting_independent_human_or_agent_review"}
     _write(output/"review-pack.json", value)

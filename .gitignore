@@ -162,3 +162,4 @@
 !/.github/workflows/installer.yml
 !/scripts/macos_dmg.py
 !/install/macos-guide.html
+!/tests/test_utf8.py

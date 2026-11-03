@@ -182,7 +182,7 @@ def inspect_legacy(root):
     config = load_workspace(root)
     previous, events, operations, sources = None, [], [], []
     for sequence, path in enumerate(sorted(workspace_path(root, "events").glob("*.json")), 1):
-        value = json.loads(workspace_path(root, "events", path.name).read_text())
+        value = json.loads(workspace_path(root, "events", path.name).read_text(encoding="utf-8"))
         digest = value.pop("hash", None)
         if value.get("sequence") != sequence or value.get("previous_hash") != previous or _digest(value) != digest or value.get("workspace_id") != config["id"]:
             raise WorkspaceError("Legacy event chain is corrupted; original files preserved")
@@ -190,7 +190,7 @@ def inspect_legacy(root):
         value["hash"] = previous = digest
         events.append(value)
     for path in sorted(workspace_path(root, "operations").glob("*.json")):
-        value = json.loads(workspace_path(root, "operations", path.name).read_text())
+        value = json.loads(workspace_path(root, "operations", path.name).read_text(encoding="utf-8"))
         if value.get("workspace_id") != config["id"] or value.get("intent_hash") != _digest(value["intent"]):
             raise WorkspaceError("Legacy operation is corrupted; original files preserved")
         operations.append(value)
@@ -276,9 +276,9 @@ def _import_sources(root, db, legacy):
     for key, filename in (("campaign", "campaign.json"), ("telegram", "telegram-state.json")):
         path = workspace_path(root, "runtime", filename)
         if path.exists():
-            save_state(root, key, json.loads(path.read_text()))
+            save_state(root, key, json.loads(path.read_text(encoding="utf-8")))
     for path in workspace_path(root, "runtime", "telegram-questions").glob("*.json"):
-        save_state(root, "telegram-question:"+path.stem, json.loads(path.read_text()))
+        save_state(root, "telegram-question:"+path.stem, json.loads(path.read_text(encoding="utf-8")))
     if db.execute("PRAGMA foreign_key_check").fetchall():
         raise WorkspaceError("Migration relationships failed validation")
     db.execute("INSERT INTO metadata VALUES('migration_complete','1')")

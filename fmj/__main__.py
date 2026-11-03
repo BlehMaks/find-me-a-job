@@ -13,6 +13,7 @@ import time
 import uuid
 
 from . import __version__, campaign, feedback, records, telegram, store, tracking
+from .documents import DocumentError
 from .workspace import create_workspace, load_workspace, atomic_write_json, read_json, workspace_path, WorkspaceError
 
 
@@ -251,7 +252,7 @@ def main(argv=None):
     except (ValueError,OSError,KeyError,TypeError,ImportError,sqlite3.Error) as error:
         # Do not echo exception values: they can contain private form data or credentials.
         print(json.dumps({'status':'blocked','reason_class':type(error).__name__,
-                          'reason':str(error) if isinstance(error,(UserInputError,WorkspaceError,records.RecordError,campaign.CampaignBlocked,feedback.FeedbackError,telegram.TelegramError)) else 'Input, file or dependency validation failed; inspect the private source and doctor report.',
+                          'reason':str(error) if isinstance(error,(UserInputError,WorkspaceError,DocumentError,records.RecordError,campaign.CampaignBlocked,feedback.FeedbackError,telegram.TelegramError)) else 'Input, file or dependency validation failed; inspect the private source and doctor report.',
                           'next_action':'Resolve the stated blocker and resume the persisted operation; no operation was claimed successful.'}),file=sys.stderr)
         return 2
 

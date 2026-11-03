@@ -31,6 +31,17 @@ class CLITests(unittest.TestCase):
             args=['init','--workspace',str(Path(temp)/'private'),'--agent','codex']
             self.assertEqual(0,self.call(args)[0]);code,out,err=self.call(args)
             self.assertEqual(2,code);self.assertNotIn(temp,err)
+    def test_document_validation_shows_safe_reason_but_not_raw_errors(self):
+        from fmj.documents import DocumentError
+        for error in (DocumentError('Document wording changed after its evidence selection'),
+                      ValueError('synthetic-private-input')):
+            with patch('fmj.__main__.execute',side_effect=error):
+                code,out,err=self.call(['doctor','--workspace','synthetic'])
+            self.assertEqual(2,code)
+            if isinstance(error,DocumentError):
+                self.assertEqual(str(error),json.loads(err)['reason'])
+            else:
+                self.assertNotIn('synthetic-private-input',err)
     def test_feedback_enable_requires_explicit_target(self):
         with tempfile.TemporaryDirectory() as temp:
             code,out,err=self.call(['init','--workspace',str(Path(temp)/'private'),'--agent','codex','--feedback','enabled'])

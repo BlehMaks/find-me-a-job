@@ -129,3 +129,4 @@ include scripts/build_installer.py
 include .github/workflows/installer.yml
 include scripts/macos_dmg.py
 include install/macos-guide.html
+include tests/test_utf8.py
